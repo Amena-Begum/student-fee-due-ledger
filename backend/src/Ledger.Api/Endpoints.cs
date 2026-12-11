@@ -7,6 +7,8 @@ namespace Ledger.Api;
 public static class Endpoints
 {
     static readonly TimeSpan CacheTtl = TimeSpan.FromMinutes(5);
+    // reports are rebuilt often: if a version bump were ever lost (Redis blip) a stale report lives at most this long
+    static readonly TimeSpan ReportTtl = TimeSpan.FromSeconds(30);
 
     static ApiException Bad(string code, string msg) => new(400, code, msg);
     static ApiException NotFound(string what) => new(404, "not_found", $"{what} not found.");
@@ -16,6 +18,7 @@ public static class Endpoints
         var t = s?.Trim();
         if (string.IsNullOrEmpty(t)) throw Bad("validation", $"{field} is required.");
         if (t.Length > max) throw Bad("validation", $"{field} is too long (max {max}).");
+        if (t.Any(char.IsControl)) throw Bad("validation", $"{field} contains invalid characters.");
         return t;
     }
 
@@ -178,6 +181,7 @@ public static class Endpoints
             {
                 if (!Dhaka.TryParseInstant(req.ReceivedAt, out receivedAt)) throw Bad("validation", "Received time is not a valid date/time.");
                 if (receivedAt > now) throw Bad("future_received_at", "Received time cannot be in the future.");
+                if (receivedAt.Year < 2000) throw Bad("validation", "Received time is not a valid date/time.");
             }
             string? idem = http.Headers["Idempotency-Key"].FirstOrDefault();
             if (idem is { Length: > 100 }) throw Bad("validation", "Idempotency-Key is too long.");
@@ -256,9 +260,10 @@ public static class Endpoints
             if (string.IsNullOrWhiteSpace(date)) day = Dhaka.Today(DateTimeOffset.UtcNow);
             else if (!DateOnly.TryParseExact(date, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out day))
                 throw Bad("validation", "date must be in YYYY-MM-DD format.");
+            if (day.Year < 2000 || day.Year > 2100) throw Bad("validation", "date is out of range (2000-2100).");
             await using (var c0 = await db.OpenAsync())
                 if (!await c0.ExecuteScalarAsync<bool>("SELECT EXISTS(SELECT 1 FROM branches WHERE id=@branchId)", new { branchId })) throw NotFound("Branch");
-            return await cache.GetOrCreateAsync("coll:" + branchId, day.ToString("yyyy-MM-dd"), CacheTtl, async () =>
+            return await cache.GetOrCreateAsync("coll:" + branchId, day.ToString("yyyy-MM-dd"), ReportTtl, async () =>
             {
                 var (s, e) = Dhaka.DayRange(day);
                 await using var c = await db.OpenAsync();

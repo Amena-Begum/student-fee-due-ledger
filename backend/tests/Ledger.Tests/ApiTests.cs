@@ -262,3 +262,24 @@ public class ErrorShapeTests(ApiFixture f) : IClassFixture<ApiFixture>
         Assert.True(json.TryGetProperty("code", out _) && json.TryGetProperty("message", out _));
     }
 }
+
+public class HardeningTests(ApiFixture f) : IClassFixture<ApiFixture>
+{
+    readonly HttpClient http = f.CreateClient();
+
+    [Theory]
+    [InlineData("0001-01-01")] [InlineData("9999-12-31")] [InlineData("2026-13-40")] [InlineData("12/12/2026")]
+    public async Task Odd_report_dates_are_400_not_500(string date)
+    {
+        var b = (await (await http.PostAsJsonAsync("/branches", new { name = "H-" + Guid.NewGuid().ToString("N")[..8] })).Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetString();
+        Assert.Equal(HttpStatusCode.BadRequest, (await http.GetAsync($"/branches/{b}/collections?date={date}")).StatusCode);
+    }
+
+    [Fact]
+    public async Task Control_characters_and_huge_numbers_are_400()
+    {
+        Assert.Equal(HttpStatusCode.BadRequest, (await http.PostAsJsonAsync("/branches", new { name = "bad\u0000name" })).StatusCode);
+        var r = await http.PostAsync("/programs", new StringContent("{\"name\":\"P\",\"courses\":[{\"name\":\"C\",\"fee\":1e40}]}", System.Text.Encoding.UTF8, "application/json"));
+        Assert.Equal(HttpStatusCode.BadRequest, r.StatusCode);
+    }
+}

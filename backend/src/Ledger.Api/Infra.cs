@@ -52,8 +52,11 @@ public class Cache(ILogger<Cache> log, string? connection)
 
     public async Task BumpAsync(string scope)
     {
-        try { var db = Db; if (db is not null) await db.StringIncrementAsync("ver:" + scope); }
-        catch (Exception e) { log.LogWarning(e, "cache bump failed"); }
+        for (int attempt = 0; attempt < 2; attempt++)
+        {
+            try { var db = Db; if (db is null) return; await db.StringIncrementAsync("ver:" + scope); return; }
+            catch (Exception e) { log.LogWarning(e, "cache bump failed (attempt {Attempt})", attempt + 1); }
+        }
     }
 
     public async Task<T> GetOrCreateAsync<T>(string scope, string key, TimeSpan ttl, Func<Task<T>> factory)
