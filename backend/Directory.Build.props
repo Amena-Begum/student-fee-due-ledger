@@ -1,0 +1,6 @@
+<Project>
+  <PropertyGroup>
+    <!-- Built for .NET 8, but also runs on any newer installed runtime (9, 10, ...) so a machine without the 8 runtime still works -->
+    <RollForward>Major</RollForward>
+  </PropertyGroup>
+</Project>

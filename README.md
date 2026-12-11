@@ -11,7 +11,7 @@ loadtest/   load test script (bonus)
 
 ## Requirements
 
-- .NET SDK 8.0 or newer
+- .NET SDK 8.0 or newer (the projects target net8.0 and are set to roll forward, so a newer SDK/runtime such as 9 or 10 works too)
 - Node.js 18+ and npm
 - PostgreSQL 14+ and Redis 6+ (easiest: Docker, see below)
 
@@ -50,8 +50,9 @@ npm install
 npm run dev
 ```
 
-The backend URL comes from `VITE_API_URL` (default `http://localhost:8080`). To point elsewhere:
-`VITE_API_URL=http://my-server:8080 npm run dev` (or copy `.env.example` to `.env`). `npm run build` makes a production bundle.
+The backend URL comes from `VITE_API_URL` (default `http://localhost:8080`). To point elsewhere, copy `.env.example`
+to `.env` and edit it (works on every OS), or on macOS/Linux: `VITE_API_URL=http://my-server:8080 npm run dev`
+(Windows PowerShell: `$env:VITE_API_URL="http://my-server:8080"; npm run dev`). `npm run build` makes a production bundle.
 
 ### First use
 1. Open **Setup (admin)**: create a branch, then a program with its courses and fees.
@@ -87,7 +88,9 @@ requests mixed in, 10 simultaneous reversals of one payment, idempotent retries 
 | `GET /branches/{branchId}/collections?date=YYYY-MM-DD` | daily collection (Bangladesh day) |
 | `GET /branches/{branchId}/due-report` | bonus: total due of students admitted at the branch, per program |
 
-Errors are always JSON: `{ "code": "...", "message": "..." }` (400 validation, 404, 409, 422, 503 database down).
+Errors are always JSON, including bad JSON, bad ids, unknown routes and wrong content types: `{ "code": "...", "message": "..." }` (400 validation, 404, 409, 415, 422, 503 database down).
+Successful `POST /students` / `GET /students/{id}` return the student's fields at the top level and also under `student`;
+`POST …/payments` returns the payment plus `studentId` and the remaining `due`.
 
 ## Load test (bonus)
 
