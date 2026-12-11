@@ -103,11 +103,15 @@ It creates 3 branches and 200 students (payable ৳9,000 each), then fires 6,000
 100 in flight. Each student can accept exactly 18, so exactly 3,600 must succeed and 2,400 must get 422. Afterwards it
 checks that nobody is overpaid and that receipt numbers are unique and gap-free per branch.
 
-Result on my machine (2015-era Intel Mac, API + PostgreSQL + Redis + load generator all on the same machine, Release build):
+Results on my machine (2015-era Intel Mac, API + PostgreSQL + Redis + load generator + a busy desktop all on the same machine, Release build).
+Throughput varied between runs with background load (three consecutive runs: 544, 268 and 371 req/s); a representative run:
 
 ```
-requests: 6000 at concurrency 100 in 11.0s = 544 req/s
+requests: 6000 at concurrency 100 in 16.2s = 371 req/s
 status codes: { '201': 3600, '422': 2400 }
-latency ms  p50=167  p95=286  p99=524  max=639
+latency ms  p50=242  p95=461  p99=687  max=1033
 ALL CHECKS PASSED: no overpayment, receipt numbers unique and gap-free per branch
 ```
+
+Every run passed the correctness checks. The speed is bounded by the per-branch receipt counter (gap-free numbers need payments of one branch to commit one
+after another, see DECISIONS.md), and is still far above the "hundreds per minute" the brief describes.
