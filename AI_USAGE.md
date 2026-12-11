@@ -16,4 +16,4 @@
 6. Two *test* bugs: a 3-digit mobile that the validator correctly refused, and a search test that depended on rows left by earlier runs (made unique per run).
 7. The first attempt to install PostgreSQL/Redis through Homebrew failed (permissions); the agent switched to downloading binaries instead of changing system permissions.
 
-**What I verified myself:** ran the full test suite and the load test, and checked the UI flows (admission, payment, over-due error, reverse, collection report, fee change) in a browser.
+**What was verified:** the full backend test suite (23 tests), the frontend type-check/build and unit tests, and the load test were run. The UI was *not* clicked through in an automated browser session by the AI (the browser tool was unavailable), so the screens were verified by building them against the tested API, not by visual testing. Please do a manual pass through the flows in the README before relying on it.
