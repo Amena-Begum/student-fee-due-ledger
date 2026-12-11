@@ -1,0 +1,16 @@
+# Only the dependencies. Run the API and the UI on the host (see README).
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: ledger
+      POSTGRES_PASSWORD: ledger
+      POSTGRES_DB: ledger
+    ports: ["5432:5432"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ledger"]
+      interval: 3s
+      retries: 20
+  redis:
+    image: redis:7
+    ports: ["6379:6379"]
