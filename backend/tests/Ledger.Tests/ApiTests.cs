@@ -220,8 +220,9 @@ public class ApiTests(ApiFixture f) : IClassFixture<ApiFixture>
     {
         var b = await Branch(); var (p, c) = await Program(1000);
         var uniq = Guid.NewGuid().ToString("N")[..8];
-        await Send(HttpMethod.Post, "/students", new { name = "Zed " + uniq, mobile = "+8801999888777", branchId = b, programId = p, courseIds = c, discountPercent = 0 });
+        var mob = "19" + Random.Shared.NextInt64(10_000_000, 99_999_999);
+        await Send(HttpMethod.Post, "/students", new { name = "Zed " + uniq, mobile = "+880" + mob, branchId = b, programId = p, courseIds = c, discountPercent = 0 });
         Assert.Single((await Send(HttpMethod.Get, "/students?q=" + uniq)).Item2.EnumerateArray());
-        Assert.Single((await Send(HttpMethod.Get, "/students?q=01999888777")).Item2.EnumerateArray());
+        Assert.Single((await Send(HttpMethod.Get, "/students?q=0" + mob)).Item2.EnumerateArray());
     }
 }
