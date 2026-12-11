@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../api'
 import { discountSplit, taka } from '../format'
@@ -13,7 +13,7 @@ export function FeeTable({ d }: { d: StudentDetail }) {
         {d.courses.map(c => <tr key={c.courseId}><td data-label="Course">{c.name}</td><td className="num" data-label="Fee">{taka(c.fee)}</td><td className="num" data-label="Discount">{taka(c.discount)}</td><td className="num" data-label="Payable">{taka(c.payable)}</td></tr>)}
       </tbody>
       <tfoot>
-        <tr><th>মোট</th><th className="num">{taka(d.student.totalFee)}</th><th className="num">{taka(d.student.totalDiscount)} <small>({d.student.discountPercent}%)</small></th><th className="num">{taka(d.student.totalPayable)}</th></tr>
+        <tr><th data-label="">মোট</th><th className="num" data-label="Fee">{taka(d.student.totalFee)}</th><th className="num" data-label="Discount">{taka(d.student.totalDiscount)} <small>({d.student.discountPercent}%)</small></th><th className="num" data-label="Payable">{taka(d.student.totalPayable)}</th></tr>
       </tfoot>
     </table></div>
   )
@@ -32,6 +32,8 @@ function Form() {
   const [saved, setSaved] = useState<StudentDetail | null>(null)
   const { busy, run } = useAction()
   const program = programs.data?.find(p => p.id === programId)
+  // a validation message belongs to the input it was about: once the cashier edits anything, clear it
+  useEffect(() => { setError(null) }, [name, mobile, programId, picked, discount])
 
   const preview = useMemo(() => {
     if (!program || picked.length === 0) return null

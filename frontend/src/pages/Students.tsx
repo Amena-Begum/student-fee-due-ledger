@@ -14,7 +14,7 @@ export default function Students() {
   const sum = useMemo(() => rows.reduce((a, s) => ({ pay: a.pay + s.totalPayable, paid: a.paid + s.totalPaid, due: a.due + s.due }), { pay: 0, paid: 0, due: 0 }), [rows])
   return (
     <section className="card">
-      <div className="card-h"><h2>Student তালিকা</h2><span className="muted">{rows.length} জন</span></div>
+      <div className="card-h"><h2>Student তালিকা</h2>{!error && data && <span className="muted">{rows.length} জন</span>}</div>
       <div className="toolbar">
         <input className="search" value={q} onChange={e => setQ(e.target.value)} placeholder="🔍  নাম বা মোবাইল দিয়ে খুঁজুন" aria-label="খুঁজুন" />
         <label className="toggle"><input type="checkbox" checked={onlyDue} onChange={e => setOnlyDue(e.target.checked)} /> শুধু যাদের due আছে</label>

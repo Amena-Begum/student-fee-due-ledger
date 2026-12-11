@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { api, ApiError } from '../api'
 import { dhakaDateTime, dhakaLocalToIso, isIntegerText, nowDhakaLocal, taka } from '../format'
@@ -65,10 +65,28 @@ function PayForm({ studentId, due, onDone }: { studentId: string; due: number; o
 }
 
 function ReceiptModal({ p, d, onClose }: { p: Payment; d: StudentDetail; onClose: () => void }) {
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const prev = document.activeElement as HTMLElement | null
+    box.current?.querySelector<HTMLElement>('button')?.focus()
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') onClose()
+      if (e.key === 'Tab') { // keep focus inside the dialog
+        const els = box.current?.querySelectorAll<HTMLElement>('button'); if (!els?.length) return
+        const first = els[0], last = els[els.length - 1]
+        if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus() }
+        else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus() }
+      }
+    }
+    document.addEventListener('keydown', onKey)
+    return () => { document.removeEventListener('keydown', onKey); prev?.focus() }
+  }, [onClose])
   return (
     <div className="modal-bg" onClick={onClose} role="dialog" aria-modal="true" aria-label="Receipt">
-      <div className="receipt" onClick={e => e.stopPropagation()}>
+      <div className="receipt" ref={box} onClick={e => e.stopPropagation()}>
+        <div className="r-inst">Student Fee ও Due Ledger</div>
         <h3>Payment Receipt</h3>
+        {p.reversed && <div className="r-void">REVERSED — এই payment বাতিল{p.reversal ? ` (${dhakaDateTime(p.reversal.reversedAt)}: ${p.reversal.reason})` : ''}</div>}
         <div className="r-no">{p.receiptNo}</div>
         <dl>
           <dt>Student</dt><dd>{d.student.name} ({d.student.mobile})</dd>
@@ -105,7 +123,7 @@ function PaymentRow({ p, onDone, onReceipt }: { p: Payment; onDone: () => void; 
       <td data-label="Branch">{p.branchName}</td>
       <td data-label="অবস্থা">
         {p.reversed && p.reversal ? (
-          <div><span className="badge bad">Reversed</span> <span className="muted sm">{dhakaDateTime(p.reversal.reversedAt)}</span><div className="muted sm">কারণ: {p.reversal.reason}</div></div>
+          <div><span className="badge bad">Reversed</span> <span className="muted sm">{dhakaDateTime(p.reversal.reversedAt)}</span><div className="muted sm">কারণ: {p.reversal.reason}</div><button className="btn ghost sm" onClick={onReceipt}>রশিদ (audit)</button></div>
         ) : open ? (
           <form onSubmit={submit} className="reverse-form">
             <input value={reason} onChange={e => setReason(e.target.value)} placeholder="Reverse-এর কারণ (আবশ্যক)" aria-label="Reverse-এর কারণ" autoFocus />
@@ -131,7 +149,7 @@ export default function StudentPage() {
   if (loading && !data) return <Spinner />
   if (!data) return <><ErrorBox error={error} onRetry={reload} /><Link to="/students">← তালিকায় ফিরুন</Link></>
   const s = data.student
-  const pct = s.totalPayable === 0 ? 100 : Math.min(100, Math.round((s.totalPaid / s.totalPayable) * 100))
+  const pct = s.totalPayable === 0 ? 100 : Math.min(100, Math.floor((s.totalPaid / s.totalPayable) * 100))
   return (
     <>
       <p className="crumb"><Link to="/students">← Student তালিকা</Link></p>
