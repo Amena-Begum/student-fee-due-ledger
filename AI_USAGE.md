@@ -6,7 +6,7 @@ screenshots independently, without letting it edit anything. The brief allows AI
 **Where it was used**
 - First versions of nearly all code: the .NET API (SQL schema, endpoints, concurrency, cache), the React UI, the xUnit tests, the load test and the documents.
 - Installing the tools on the machine (.NET SDK, PostgreSQL, Redis) and running builds, tests and the load test.
-- Driving a real Chrome (headless, browser clock set to Los Angeles time) through every screen: setup, admission, payments, double-click, reversal, search,
+- Driving the real Chrome on my Mac (macOS Apple Events with "Allow JavaScript from Apple Events" turned on) through the whole flow: branches, program, admission with live preview, two payments of the same amount, over-due refusal, reversal with and without a reason, daily report and student list, then looking at a screenshot of the window; and a headless Chrome (browser clock set to Los Angeles time) through every screen: setup, admission, payments, double-click, reversal, search,
   reports, fee change, server-down, phone width; screenshots were reviewed and the UI was iterated from them.
 - An independent review pass (second model) that read the code against the brief.
 
@@ -30,5 +30,5 @@ screenshots independently, without letting it edit anything. The brief allows AI
 
 **What was verified**
 - 36 backend tests (real HTTP + real PostgreSQL; concurrency, receipts, reversal, reports, error shapes, hardening), 7 frontend tests, type-check and build.
-- The load test (numbers in README) and a browser walk-through of all screens in desktop and phone size with the clock of the browser set to a non-Bangladesh timezone.
+- A walk-through in my real Chrome (12 checks, all passed), the load test (numbers in README) and a browser walk-through of all screens in desktop and phone size with the clock of the browser set to a non-Bangladesh timezone.
 - A fresh clone was built and tested by following the README.
