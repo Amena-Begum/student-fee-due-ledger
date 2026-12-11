@@ -91,7 +91,7 @@ public static class Endpoints
                 return programs;
             }));
 
-        app.MapPatch("/courses/{courseId:guid}", async (Guid courseId, PatchCourseReq? req, Database db, Cache cache) =>
+        app.MapPatch("/courses/{courseId}", async (Guid courseId, PatchCourseReq? req, Database db, Cache cache) =>
         {
             var fee = WholeTaka(req?.Fee, "Fee", true);
             await using var c = await db.OpenAsync();
@@ -164,11 +164,11 @@ public static class Endpoints
             return rows;
         });
 
-        app.MapGet("/students/{studentId:guid}", async (Guid studentId, Database db) =>
+        app.MapGet("/students/{studentId}", async (Guid studentId, Database db) =>
             await LoadDetail(db, studentId) ?? throw NotFound("Student"));
 
         // ---------------- payments ----------------
-        app.MapPost("/students/{studentId:guid}/payments", async (Guid studentId, PaymentReq? req, HttpRequest http, Database db, Cache cache) =>
+        app.MapPost("/students/{studentId}/payments", async (Guid studentId, PaymentReq? req, HttpRequest http, Database db, Cache cache) =>
         {
             var amount = WholeTaka(req?.Amount, "Amount", false);
             if (req!.BranchId is null) throw Bad("validation", "Branch is required.");
@@ -226,7 +226,7 @@ public static class Endpoints
             });
         });
 
-        app.MapPost("/payments/{paymentId:guid}/reversal", async (Guid paymentId, ReversalReq? req, Database db, Cache cache) =>
+        app.MapPost("/payments/{paymentId}/reversal", async (Guid paymentId, ReversalReq? req, Database db, Cache cache) =>
         {
             var reason = Name(req?.Reason, "Reason", 500);
             await using var c = await db.OpenAsync();
@@ -250,7 +250,7 @@ public static class Endpoints
         });
 
         // ---------------- reports ----------------
-        app.MapGet("/branches/{branchId:guid}/collections", async (Guid branchId, string? date, Database db, Cache cache) =>
+        app.MapGet("/branches/{branchId}/collections", async (Guid branchId, string? date, Database db, Cache cache) =>
         {
             DateOnly day;
             if (string.IsNullOrWhiteSpace(date)) day = Dhaka.Today(DateTimeOffset.UtcNow);
@@ -283,7 +283,7 @@ public static class Endpoints
         });
 
         // Bonus: total due of every student admitted at a branch, split by program
-        app.MapGet("/branches/{branchId:guid}/due-report", async (Guid branchId, Database db) =>
+        app.MapGet("/branches/{branchId}/due-report", async (Guid branchId, Database db) =>
         {
             await using var c = await db.OpenAsync();
             var b = await c.QuerySingleOrDefaultAsync<BranchRow>("SELECT id,name,code FROM branches WHERE id=@branchId", new { branchId }) ?? throw NotFound("Branch");

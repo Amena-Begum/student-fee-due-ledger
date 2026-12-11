@@ -17,6 +17,7 @@ builder.Services.AddSingleton(NpgsqlDataSource.Create(pg));
 builder.Services.AddSingleton<Database>();
 builder.Services.AddSingleton(sp => new Cache(sp.GetRequiredService<ILogger<Cache>>(), redis));
 builder.Services.ConfigureHttpJsonOptions(o => o.SerializerOptions.PropertyNameCaseInsensitive = true);
+builder.Services.Configure<Microsoft.AspNetCore.Routing.RouteHandlerOptions>(o => o.ThrowOnBadRequest = true);
 builder.Services.AddCors(o => o.AddDefaultPolicy(p =>
 {
     var origins = builder.Configuration["CORS_ORIGINS"];
@@ -27,14 +28,29 @@ builder.Services.AddCors(o => o.AddDefaultPolicy(p =>
 
 var app = builder.Build();
 app.UseCors();
+// 404 / 405 / 415 etc. that have no body of their own still answer with JSON
+app.UseStatusCodePages(async ctx =>
+{
+    var s = ctx.HttpContext.Response.StatusCode;
+    await ctx.HttpContext.Response.WriteAsJsonAsync(new { code = s == 404 ? "not_found" : s == 405 ? "method_not_allowed" : "http_" + s, message = s == 404 ? "No such endpoint or record." : "The request could not be processed." });
+});
 
 // Every failure becomes { code, message } with a sensible status, never an HTML/stack-trace page.
 app.Use(async (ctx, next) =>
 {
     try { await next(); }
     catch (ApiException e) { await Write(ctx, e.Status, e.Code, e.Message); }
-    catch (Exception e) when (e is BadHttpRequestException or JsonException or FormatException)
+    catch (BadHttpRequestException e)
+    { await Write(ctx, e.StatusCode, e.StatusCode == 415 ? "unsupported_media_type" : "invalid_request", e.StatusCode == 415 ? "Send the body as application/json." : "The request is not valid: malformed JSON, a wrong field type or a bad id."); }
+    catch (Exception e) when (e is JsonException or FormatException)
     { await Write(ctx, 400, "invalid_request", "The request body is not valid JSON or has a wrong field type."); }
+    catch (PostgresException e)
+    {
+        app.Logger.LogWarning(e, "postgres error {State}", e.SqlState);
+        if (e.SqlState == PostgresErrorCodes.UniqueViolation) await Write(ctx, 409, "conflict", "This conflicts with an existing record.");
+        else if (e.SqlState.StartsWith("22")) await Write(ctx, 400, "validation", "A value is not acceptable (bad characters or out of range).");
+        else await Write(ctx, 500, "server_error", "Something went wrong on the server.");
+    }
     catch (NpgsqlException e)
     {
         app.Logger.LogError(e, "database error");

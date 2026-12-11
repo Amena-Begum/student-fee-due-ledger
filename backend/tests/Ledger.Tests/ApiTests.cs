@@ -240,3 +240,25 @@ public class ApiTests(ApiFixture f) : IClassFixture<ApiFixture>
         Assert.Single((await Send(HttpMethod.Get, "/students?q=0" + mob)).Item2.EnumerateArray());
     }
 }
+
+public class ErrorShapeTests(ApiFixture f) : IClassFixture<ApiFixture>
+{
+    readonly HttpClient http = f.CreateClient();
+
+    [Theory]
+    [InlineData("POST", "/branches", "{ not json", "application/json", 400)]
+    [InlineData("POST", "/branches", "name=x", "text/plain", 415)]
+    [InlineData("GET", "/students/not-a-guid", null, null, 400)]
+    [InlineData("GET", "/no/such/route", null, null, 404)]
+    [InlineData("DELETE", "/branches", null, null, 405)]
+    [InlineData("GET", "/students/00000000-0000-0000-0000-000000000000", null, null, 404)]
+    public async Task Every_error_is_json_with_code_and_message(string method, string url, string? body, string? ct, int status)
+    {
+        var req = new HttpRequestMessage(new HttpMethod(method), url);
+        if (body is not null) req.Content = new StringContent(body, System.Text.Encoding.UTF8, ct!);
+        var res = await http.SendAsync(req);
+        Assert.Equal(status, (int)res.StatusCode);
+        var json = JsonDocument.Parse(await res.Content.ReadAsStringAsync()).RootElement;
+        Assert.True(json.TryGetProperty("code", out _) && json.TryGetProperty("message", out _));
+    }
+}
