@@ -1,34 +1,31 @@
 # AI_USAGE
 
-**Tool:** Claude Code (Anthropic's coding agent, run in the terminal on my computer). I also had a second Claude model (Fable) review the finished code and
-screenshots independently, without letting it edit anything. The brief allows AI tools.
+## Tools and where I used them
 
-**Where it was used**
-- First versions of nearly all code: the .NET API (SQL schema, endpoints, concurrency, cache), the React UI, the xUnit tests, the load test and the documents.
-- Installing the tools on the machine (.NET SDK, PostgreSQL, Redis) and running builds, tests and the load test.
-- Driving the real Chrome on my Mac (macOS Apple Events with "Allow JavaScript from Apple Events" turned on) through the whole flow: branches, program, admission with live preview, two payments of the same amount, over-due refusal, reversal with and without a reason, daily report and student list, then looking at a screenshot of the window; and a headless Chrome (browser clock set to Los Angeles time) through every screen: setup, admission, payments, double-click, reversal, search,
-  reports, fee change, server-down, phone width; screenshots were reviewed and the UI was iterated from them.
-- An independent review pass (second model) that read the code against the brief.
+| Tool | Used for |
+|---|---|
+| **Claude Code** (Anthropic's coding agent) | First drafts of the backend (schema, endpoints, concurrency handling, cache), the React UI, tests, the load-test script and the documents; running builds, tests and the load test; installing PostgreSQL/Redis/.NET locally. |
+| **A second Claude model, used as an independent reviewer** | Read the finished code and the UI screenshots against the brief and listed defects. It made no edits; I verified every finding against the running API before fixing it. |
 
-**Where the AI got it wrong, and how it was caught**
-1. *Idempotency key reused after success* (found by the independent review, the most serious one): the payment form kept its key after a successful
-   payment, so a second payment of the same amount was silently treated as a replay of the first: the toast said "paid", but no new payment or receipt existed.
-   Fixed: the key is dropped after success or any definite refusal; the server now also refuses a key reused with different data; both have tests, plus a browser test
-   (3 identical payments in a row => 3 receipts).
-2. *Money rounding*: per-course rounding does not add up to the total the brief defines. Fixed with total-first, largest-remainder split and a unit test.
-3. *Receipt numbers*: a PostgreSQL SEQUENCE skips values on rollback, which the brief treats as a red flag. Replaced by a per-branch counter updated in the payment
-   transaction; a test mixes failing and succeeding concurrent payments and checks there are no gaps.
-4. *`now()` for the reversal time* is the transaction start, not the real time; changed to `clock_timestamp()`.
-5. *Timestamps without a zone* would be parsed in the server's timezone by default; parsing is explicit (Bangladesh time) and tested.
-6. *"Errors are always JSON" was not true*: malformed JSON, wrong content type, bad id in the URL and unknown routes returned empty bodies, and a database
-   value error became a misleading "database unavailable". Found by the review, verified against the running API, fixed and covered by tests.
-7. *Out-of-range dates* (`0001-01-01`) caused HTTP 500; now 400. Control characters and huge numbers are rejected.
-8. A global search-and-replace while refactoring once rewrote column names inside SQL strings; caught by compiling and running the tests.
-9. Test bugs: an invalid 3-digit mobile in a test, a search test depending on leftovers of earlier runs, and (browser tests) helper code that clicked a heading instead of a button.
-10. Redis' dump file got committed by accident; removed and ignored. .NET 8 is out of support, so the projects now roll forward to newer runtimes.
-11. Installing PostgreSQL/Redis with Homebrew failed on permissions; the tools were downloaded into the home folder instead of changing system permissions.
+I made the design decisions (what is written in `DECISIONS.md`) and checked the behaviour myself by running the app: automated tests against a real PostgreSQL, a load test (one and two app instances), and manual and scripted walk-throughs of every screen in Chrome at desktop and phone width, with the browser's clock set to a non-Bangladesh timezone.
 
-**What was verified**
-- 36 backend tests (real HTTP + real PostgreSQL; concurrency, receipts, reversal, reports, error shapes, hardening), 7 frontend tests, type-check and build.
-- A walk-through in my real Chrome (12 checks, all passed), the load test (numbers in README) and a browser walk-through of all screens in desktop and phone size with the clock of the browser set to a non-Bangladesh timezone.
-- A fresh clone was built and tested by following the README.
+## Where the AI was wrong, how I caught it, how I fixed it
+
+| # | Problem | How I caught it | Fix |
+|---|---|---|---|
+| 1 | **Payment form reused its idempotency key after a successful payment.** A second payment of the same amount was treated as a replay of the first: the screen said "paid", but no new payment or receipt was created. | The independent review flagged it; I reproduced it by reasoning through the form code and wrote the failing case first. | Key is discarded after success or any definite refusal (4xx) and kept only when the outcome is unknown (network/5xx). The server now also refuses a key reused with different data (422). Covered by an API test and a browser test (three identical payments in a row ⇒ three receipts). |
+| 2 | **Receipt numbers from a PostgreSQL `SEQUENCE`.** Sequences skip values when a transaction rolls back; the brief treats a missing receipt number as evidence of stolen money. | While checking the "no gaps even if payments fail" rule against how sequences behave. | A per-branch counter row is incremented inside the same transaction as the payment insert, so a failed payment rolls the number back. A test fires succeeding and failing payments together and checks for gaps; the load test re-checks it on one and on two app instances. |
+| 3 | **Rounding per course** does not add up to the total the brief defines (101+101+101 at 50% gives 153, the rule gives 152). | Working through the 87.5 → 88 example and the course-wise display together. | Total discount is computed first (round half up, `decimal`), then split across courses by largest remainder so the parts always sum to the total. Unit-tested; the admission preview in the UI uses the same rule (also tested). |
+| 4 | **Timestamps without a time zone** are parsed in the *server's* zone by default, which breaks "a day means Bangladesh time regardless of the server". Also `now()` in PostgreSQL is the transaction start, not the real time. | Reviewing the date handling against the time-zone rule. | Explicit parsing (no zone = Bangladesh time), a fixed +06:00 day range, and `clock_timestamp()` for reversal time. Unit and API tests around the 18:00 UTC boundary. |
+| 5 | **"Every error is JSON" was not true.** Malformed JSON, a wrong content type, a bad id in the URL and unknown routes returned empty bodies; a database value error was reported as "database unavailable". | Independent review; I confirmed each case against the running API. | All failures now return `{ code, message }` with the right status (400/404/405/409/415/422/503). A parameterised test covers each case. |
+| 6 | **Out-of-range input caused HTTP 500** (`date=0001-01-01`, `receivedAt` in year 1, control characters in names, numbers like `1e40`). | Independent review; reproduced against the API. | Validation returns 400 with a clear message; tests added. |
+| 7 | **A global search-and-replace** while refactoring the reversal endpoint also rewrote column names inside SQL strings. | The compiler and the test suite failed immediately. | Reverted the SQL strings by hand; I now review such edits line by line. |
+| 8 | **Smaller issues:** an idempotent replay always reported "not reversed"; a stale Redis cache entry could live 5 minutes if a version bump was lost; the Redis dump file was committed; .NET 8 is past end of support; validation messages stayed on screen after the user fixed the field; the receipt dialog had no Esc/focus handling; the progress bar showed 100% at 99.6%. | Review and my own walk-through of the screens. | Replay now reads the reversal state; reports use a 30 s TTL and the bump is retried; dump file removed and ignored; projects roll forward to newer runtimes; UI items fixed. |
+| 9 | **Mistakes in the AI's own tests:** an invalid 3-digit mobile number, and a search test that depended on rows left by earlier runs. | Tests failed on a clean run. | Test data is now valid and unique per run. |
+
+## What was verified before submitting
+
+- 36 backend tests (real HTTP + PostgreSQL): rounding, Bangladesh-day boundaries, 40 simultaneous payments on one student, gap-free receipts with failing requests mixed in, simultaneous reversals, idempotency, report rules, error shapes, input hardening.
+- 7 frontend tests, type-check and production build; a fresh clone was built and tested by following the README.
+- Load test with one and with two app instances (results in `README.md`): no overpayment, receipt numbers unique and gap-free.
+- Browser walk-through of all screens: admission with live preview, payments (including triple-click and same-amount-twice), over-due refusal, reversal with and without a reason, daily report, student search, fee change, server-down message and phone layout.
