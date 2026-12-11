@@ -7,6 +7,8 @@ services:
       POSTGRES_PASSWORD: ledger
       POSTGRES_DB: ledger
     ports: ["5432:5432"]
+    volumes:
+      - ./docker/init.sql:/docker-entrypoint-initdb.d/init.sql:ro   # also creates the "ledger_test" database used by the tests
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ledger"]
       interval: 3s

@@ -68,8 +68,8 @@ cd ../frontend
 npm test                   # date/timezone helpers
 ```
 
-Create the test database once: `docker compose exec postgres createdb -U ledger ledger_test`
-(override with `TEST_POSTGRES_CONNECTION`). The backend tests are real HTTP + real PostgreSQL and include:
+`docker compose up -d` already creates the `ledger_test` database (without Docker: `createdb ledger_test`; or point
+`TEST_POSTGRES_CONNECTION` at any empty database). The backend tests are real HTTP + real PostgreSQL and include:
 rounding, Asia/Dhaka day boundaries, 40 simultaneous payments against one student, gap-free receipt numbers with failing
 requests mixed in, 10 simultaneous reversals of one payment, idempotent retries and report rules.
 
