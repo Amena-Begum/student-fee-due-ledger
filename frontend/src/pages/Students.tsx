@@ -8,15 +8,26 @@ export default function Students() {
   const [q, setQ] = useState('')
   const [term, setTerm] = useState('')
   const [onlyDue, setOnlyDue] = useState(false)
+  const [sort, setSort] = useState<'new' | 'due' | 'name'>('new')
   useEffect(() => { const t = setTimeout(() => setTerm(q.trim()), 250); return () => clearTimeout(t) }, [q])
   const { data, error, loading, reload } = useLoad(() => api.students(term), [term])
-  const rows = useMemo(() => (data ?? []).filter(s => !onlyDue || s.due > 0), [data, onlyDue])
+  const rows = useMemo(() => {
+    const r = (data ?? []).filter(s => !onlyDue || s.due > 0)
+    if (sort === 'due') r.sort((a, b) => b.due - a.due)
+    if (sort === 'name') r.sort((a, b) => a.name.localeCompare(b.name))
+    return r
+  }, [data, onlyDue, sort])
   const sum = useMemo(() => rows.reduce((a, s) => ({ pay: a.pay + s.totalPayable, paid: a.paid + s.totalPaid, due: a.due + s.due }), { pay: 0, paid: 0, due: 0 }), [rows])
   return (
     <section className="card">
       <div className="card-h"><h2>Student তালিকা</h2>{!error && data && <span className="muted">{rows.length} জন</span>}</div>
       <div className="toolbar">
         <input className="search" value={q} onChange={e => setQ(e.target.value)} placeholder="🔍  নাম বা মোবাইল দিয়ে খুঁজুন" aria-label="খুঁজুন" />
+        <label className="toggle">সাজান
+          <select value={sort} onChange={e => setSort(e.target.value as 'new' | 'due' | 'name')} aria-label="সাজান" style={{ width: 'auto' }}>
+            <option value="new">নতুন আগে</option><option value="due">Due বেশি আগে</option><option value="name">নাম (A–Z)</option>
+          </select>
+        </label>
         <label className="toggle"><input type="checkbox" checked={onlyDue} onChange={e => setOnlyDue(e.target.checked)} /> শুধু যাদের due আছে</label>
       </div>
       <ErrorBox error={error} onRetry={reload} />

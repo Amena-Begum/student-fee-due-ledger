@@ -113,5 +113,9 @@ latency ms  p50=242  p95=461  p99=687  max=1033
 ALL CHECKS PASSED: no overpayment, receipt numbers unique and gap-free per branch
 ```
 
+Multi-instance (the brief says production runs several instances): start a second API on another port against the same database and Redis, e.g.
+`ASPNETCORE_URLS=http://0.0.0.0:8081 dotnet run`, then `node loadtest/load.mjs http://localhost:8080,http://localhost:8081`.
+Result with two instances: 447 req/s, 3,600 accepted / 2,400 refused (422), nobody overpaid, receipt numbers unique and gap-free.
+
 Every run passed the correctness checks. The speed is bounded by the per-branch receipt counter (gap-free numbers need payments of one branch to commit one
 after another, see DECISIONS.md), and is still far above the "hundreds per minute" the brief describes.

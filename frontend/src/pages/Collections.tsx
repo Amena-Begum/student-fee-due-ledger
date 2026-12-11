@@ -24,8 +24,10 @@ function Report() {
         <button className="btn secondary sm" disabled={date >= today} onClick={() => setDate(d => shift(d, 1))} aria-label="পরের দিন">▶</button>
         <button className="btn ghost sm" onClick={() => setDate(today)} disabled={date === today}>আজ</button>
         <button className="btn ghost sm" onClick={reload}>↻ রিফ্রেশ</button>
+        <button className="btn secondary sm" onClick={() => window.print()}>🖨 প্রিন্ট</button>
         <span className="muted sm"><b>{longDate(date)}</b> · বাংলাদেশ সময়ের দিন</span>
       </div>
+      <div className="print-head"><b>{branch!.name} branch · দৈনিক collection · {longDate(date)}</b> (বাংলাদেশ সময়)</div>
       <ErrorBox error={error} onRetry={reload} />
       {loading && !data && <Spinner />}
       {data && (

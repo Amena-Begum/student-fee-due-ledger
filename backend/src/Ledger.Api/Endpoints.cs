@@ -203,7 +203,7 @@ public static class Endpoints
                     existing.StudentId = studentId;
                     existing.Due = payable - await c.ExecuteScalarAsync<long>("SELECT COALESCE(SUM(p.amount),0) FROM payments p WHERE p.student_id=@studentId AND NOT EXISTS (SELECT 1 FROM reversals r WHERE r.payment_id=p.id)", new { studentId }, tx);
                     existing.Reversed = await c.ExecuteScalarAsync<bool>("SELECT EXISTS(SELECT 1 FROM reversals WHERE payment_id=@id)", new { id = existing.Id }, tx);
-                    http.HttpContext.Response.Headers["Idempotent-Replay"] = "true";
+                    http.HttpContext.Response.Headers["Idempotent-Replayed"] = "true";
                     return Results.Ok(existing);
                 }
             }

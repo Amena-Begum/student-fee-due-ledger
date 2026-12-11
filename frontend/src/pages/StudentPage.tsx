@@ -46,7 +46,7 @@ function PayForm({ studentId, due, onDone }: { studentId: string; due: number; o
   return (
     <form onSubmit={submit} className="grid">
       <label className="field">অঙ্ক
-        <div className="money-in big"><span>৳</span><input value={amount} onChange={e => setAmount(e.target.value)} inputMode="numeric" placeholder={`সর্বোচ্চ ${due.toLocaleString('en-US')}`} autoComplete="off" /></div>
+        <div className="money-in big"><span>৳</span><input value={amount} onChange={e => setAmount(e.target.value)} inputMode="numeric" placeholder={`সর্বোচ্চ ${due.toLocaleString('en-US')}`} autoComplete="off" autoFocus /></div>
         <div className="quick">
           <button type="button" className="btn ghost sm" onClick={() => setAmount(String(due))}>পুরো due ({taka(due)})</button>
           {due >= 2 && <button type="button" className="btn ghost sm" onClick={() => setAmount(String(Math.ceil(due / 2)))}>অর্ধেক</button>}

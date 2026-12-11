@@ -1,11 +1,14 @@
 // Load test: hammer POST /students/{id}/payments from many "cashiers" at once, then verify the rules still hold.
-// Usage: node loadtest/load.mjs [baseUrl] [students] [totalRequests] [concurrency]
-const BASE = process.argv[2] ?? process.env.API_URL ?? 'http://localhost:8080'
+// Usage: node loadtest/load.mjs [baseUrl[,baseUrl2,...]] [students] [totalRequests] [concurrency]
+// Give several comma-separated URLs to spread requests over several app instances sharing one database.
+const BASES = (process.argv[2] ?? process.env.API_URL ?? 'http://localhost:8080').split(',')
+const BASE = BASES[0]
+const pick = () => BASES[Math.floor(Math.random() * BASES.length)]
 const STUDENTS = Number(process.argv[3] ?? 200)
 const TOTAL = Number(process.argv[4] ?? 6000)
 const CONC = Number(process.argv[5] ?? 100)
 const J = { 'Content-Type': 'application/json' }
-const post = (p, b) => fetch(BASE + p, { method: 'POST', headers: J, body: JSON.stringify(b) }).then(async r => ({ status: r.status, body: await r.json().catch(() => null) }))
+const post = (p, b) => fetch(pick() + p, { method: 'POST', headers: J, body: JSON.stringify(b) }).then(async r => ({ status: r.status, body: await r.json().catch(() => null) }))
 const get = p => fetch(BASE + p).then(r => r.json())
 const tag = Date.now().toString(36)
 
@@ -56,6 +59,7 @@ for (const b of branches) {
 const expectedOk = STUDENTS * 18
 if ((codes[201] ?? 0) !== expectedOk) fail(`expected exactly ${expectedOk} accepted payments, got ${codes[201] ?? 0}`)
 
+console.log(`instances: ${BASES.length}`)
 console.log(`requests: ${TOTAL} at concurrency ${CONC} in ${secs.toFixed(1)}s = ${(TOTAL / secs).toFixed(0)} req/s`)
 console.log(`status codes:`, codes)
 console.log(`latency ms  p50=${q(0.5)}  p95=${q(0.95)}  p99=${q(0.99)}  max=${lat[lat.length - 1].toFixed(0)}`)

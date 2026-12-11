@@ -23,7 +23,7 @@ builder.Services.AddCors(o => o.AddDefaultPolicy(p =>
     var origins = builder.Configuration["CORS_ORIGINS"];
     if (string.IsNullOrWhiteSpace(origins) || origins == "*") p.AllowAnyOrigin();
     else p.WithOrigins(origins.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries));
-    p.AllowAnyHeader().AllowAnyMethod().WithExposedHeaders("Idempotent-Replay");
+    p.AllowAnyHeader().AllowAnyMethod().WithExposedHeaders("Idempotent-Replayed");
 }));
 
 var app = builder.Build();
