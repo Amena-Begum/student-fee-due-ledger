@@ -2,57 +2,83 @@ import { useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { api } from '../api'
 import { dhakaDateTime, dhakaLocalToIso, isIntegerText, nowDhakaLocal, taka } from '../format'
-import { ErrorBox, errText, useAction, useBranch, useLoad } from '../ui'
+import { Empty, ErrorBox, errText, Spinner, useAction, useBranch, useLoad, useToast } from '../ui'
 import { FeeTable } from './Admission'
-import type { Payment } from '../types'
+import type { Payment, StudentDetail } from '../types'
 
 const uuid = () => (typeof globalThis.crypto?.randomUUID === 'function' ? crypto.randomUUID() : 'k' + Date.now().toString(36) + Math.random().toString(36).slice(2))
 
 function PayForm({ studentId, due, onDone }: { studentId: string; due: number; onDone: () => void }) {
   const { branch } = useBranch()
+  const toast = useToast()
   const [amount, setAmount] = useState('')
   const [at, setAt] = useState('')
   const [error, setError] = useState<string | null>(null)
-  const [ok, setOk] = useState<Payment | null>(null)
   const { busy, run } = useAction()
-  // One idempotency key per distinct (amount, time, branch). A retry after a lost response is therefore
-  // recognised by the server and cannot create a second payment; changing the input makes a new key.
+  // One idempotency key per distinct (amount, time, branch): a retry after a lost response is recognised by the
+  // server and cannot create a second payment; changing the input makes a new key.
   const keyRef = useRef({ sig: '', key: '' })
   const keyFor = (sig: string) => { if (keyRef.current.sig !== sig) keyRef.current = { sig, key: uuid() }; return keyRef.current.key }
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault()
     run(async () => {
-      setError(null); setOk(null)
-      if (!branch) return setError('আগে উপরের dropdown থেকে branch বাছুন।')
+      setError(null)
+      if (!branch) return setError('আগে উপরের dropdown থেকে আপনার branch বাছুন।')
       if (!isIntegerText(amount) || Number(amount) <= 0) return setError('টাকার অঙ্ক ০-এর বেশি পূর্ণ সংখ্যা হতে হবে (যেমন 5000)।')
       if (Number(amount) > due) return setError(`বাকির (due) চেয়ে বেশি টাকা নেওয়া যাবে না। বর্তমান due ${taka(due)}।`)
       if (at && at > nowDhakaLocal()) return setError('টাকা নেওয়ার সময় ভবিষ্যতের হতে পারবে না।')
       const receivedAt = at ? dhakaLocalToIso(at) : undefined
       try {
         const p = await api.pay(studentId, { branchId: branch.id, amount: Number(amount), receivedAt }, keyFor(`${amount}|${receivedAt ?? ''}|${branch.id}`))
-        setOk(p); setAmount(''); setAt(''); onDone()
+        toast(`${taka(p.amount)} নেওয়া হয়েছে · Receipt ${p.receiptNo}`)
+        setAmount(''); setAt(''); onDone()
       } catch (err) { setError(errText(err)); onDone() }
     })
   }
-  if (due === 0) return <p className="alert ok">সব টাকা পরিশোধ হয়েছে। আর টাকা নেওয়ার প্রয়োজন নেই।</p>
+  if (due === 0) return <div className="alert ok"><span className="alert-ico" aria-hidden>✓</span>সব টাকা পরিশোধ হয়েছে। আর টাকা নেওয়ার প্রয়োজন নেই।</div>
   return (
     <form onSubmit={submit} className="grid">
-      <label>অঙ্ক (৳)<input value={amount} onChange={e => setAmount(e.target.value)} inputMode="numeric" placeholder={`সর্বোচ্চ ${due}`} /></label>
-      <label>টাকা নেওয়ার সময় (ঐচ্ছিক, বাংলাদেশ সময়)
+      <label className="field">অঙ্ক
+        <div className="money-in big"><span>৳</span><input value={amount} onChange={e => setAmount(e.target.value)} inputMode="numeric" placeholder={`সর্বোচ্চ ${due.toLocaleString('en-US')}`} autoComplete="off" /></div>
+        <div className="quick">
+          <button type="button" className="btn ghost sm" onClick={() => setAmount(String(due))}>পুরো due ({taka(due)})</button>
+          {due >= 2 && <button type="button" className="btn ghost sm" onClick={() => setAmount(String(Math.ceil(due / 2)))}>অর্ধেক</button>}
+        </div>
+      </label>
+      <label className="field"><span>টাকা নেওয়ার সময় <small className="muted">(ঐচ্ছিক · বাংলাদেশ সময়)</small></span>
         <input type="datetime-local" value={at} max={nowDhakaLocal()} onChange={e => setAt(e.target.value)} />
       </label>
-      <div className="full">
-        <button disabled={busy}>{busy ? 'প্রক্রিয়া হচ্ছে…' : 'টাকা নাও'}</button>
-        <span className="muted"> Payment হবে <b>{branch?.name ?? '—'}</b> branch-এর নামে</span>
+      <div className="full actions">
+        <button className="btn lg" disabled={busy}>{busy ? 'প্রক্রিয়া হচ্ছে…' : 'টাকা নাও'}</button>
+        <span className="muted">Payment হবে <b>{branch?.name ?? '—'}</b> branch-এর নামে</span>
       </div>
-      <div className="full"><ErrorBox error={error} />
-        {ok && <div className="alert ok">টাকা নেওয়া হয়েছে: {taka(ok.amount)} · Receipt নম্বর <b>{ok.receiptNo}</b></div>}</div>
+      <div className="full"><ErrorBox error={error} /></div>
     </form>
   )
 }
 
-function PaymentRow({ p, onDone }: { p: Payment; onDone: () => void }) {
+function ReceiptModal({ p, d, onClose }: { p: Payment; d: StudentDetail; onClose: () => void }) {
+  return (
+    <div className="modal-bg" onClick={onClose} role="dialog" aria-modal="true" aria-label="Receipt">
+      <div className="receipt" onClick={e => e.stopPropagation()}>
+        <h3>Payment Receipt</h3>
+        <div className="r-no">{p.receiptNo}</div>
+        <dl>
+          <dt>Student</dt><dd>{d.student.name} ({d.student.mobile})</dd>
+          <dt>Program</dt><dd>{d.student.programName}</dd>
+          <dt>Branch</dt><dd>{p.branchName}</dd>
+          <dt>সময়</dt><dd>{dhakaDateTime(p.receivedAt)} (বাংলাদেশ)</dd>
+          <dt>অঙ্ক</dt><dd className="r-amt">{taka(p.amount)}</dd>
+        </dl>
+        <div className="actions no-print"><button className="btn" onClick={() => window.print()}>প্রিন্ট</button><button className="btn secondary" onClick={onClose}>বন্ধ</button></div>
+      </div>
+    </div>
+  )
+}
+
+function PaymentRow({ p, onDone, onReceipt }: { p: Payment; onDone: () => void; onReceipt: () => void }) {
+  const toast = useToast()
   const [open, setOpen] = useState(false)
   const [reason, setReason] = useState('')
   const [error, setError] = useState<string | null>(null)
@@ -62,27 +88,30 @@ function PaymentRow({ p, onDone }: { p: Payment; onDone: () => void }) {
     run(async () => {
       setError(null)
       if (!reason.trim()) return setError('Reverse করার কারণ লিখতে হবে।')
-      try { await api.reverse(p.id, reason.trim()); setOpen(false); setReason(''); onDone() } catch (err) { setError(errText(err)); onDone() }
+      try { await api.reverse(p.id, reason.trim()); toast(`Receipt ${p.receiptNo} reverse হয়েছে`); setOpen(false); setReason(''); onDone() } catch (err) { setError(errText(err)); onDone() }
     })
   }
   return (
     <tr className={p.reversed ? 'reversed' : ''}>
-      <td className="mono">{p.receiptNo}</td>
-      <td className="num">{taka(p.amount)}</td>
-      <td>{dhakaDateTime(p.receivedAt)}</td>
-      <td>{p.branchName}</td>
-      <td>
+      <td className="mono" data-label="Receipt">{p.receiptNo}</td>
+      <td className="num" data-label="অঙ্ক">{taka(p.amount)}</td>
+      <td data-label="সময়">{dhakaDateTime(p.receivedAt)}</td>
+      <td data-label="Branch">{p.branchName}</td>
+      <td data-label="অবস্থা">
         {p.reversed && p.reversal ? (
-          <span><b>Reversed</b> · {dhakaDateTime(p.reversal.reversedAt)}<br /><span className="muted">কারণ: {p.reversal.reason}</span></span>
+          <div><span className="badge bad">Reversed</span> <span className="muted sm">{dhakaDateTime(p.reversal.reversedAt)}</span><div className="muted sm">কারণ: {p.reversal.reason}</div></div>
         ) : open ? (
           <form onSubmit={submit} className="reverse-form">
-            <input value={reason} onChange={e => setReason(e.target.value)} placeholder="কারণ লিখুন (আবশ্যক)" aria-label="Reverse-এর কারণ" autoFocus />
-            <button disabled={busy} className="danger">{busy ? '…' : 'নিশ্চিত করুন'}</button>
-            <button type="button" className="secondary" disabled={busy} onClick={() => { setOpen(false); setError(null) }}>বাতিল</button>
+            <input value={reason} onChange={e => setReason(e.target.value)} placeholder="Reverse-এর কারণ (আবশ্যক)" aria-label="Reverse-এর কারণ" autoFocus />
+            <button className="btn danger sm" disabled={busy}>{busy ? '…' : 'নিশ্চিত Reverse'}</button>
+            <button type="button" className="btn secondary sm" disabled={busy} onClick={() => { setOpen(false); setError(null) }}>বাতিল</button>
             <ErrorBox error={error} />
           </form>
         ) : (
-          <button className="danger outline" onClick={() => setOpen(true)}>Reverse</button>
+          <div className="row-actions">
+            <button className="btn ghost sm" onClick={onReceipt}>রশিদ</button>
+            <button className="btn danger-o sm" onClick={() => setOpen(true)}>Reverse</button>
+          </div>
         )}
       </td>
     </tr>
@@ -92,33 +121,41 @@ function PaymentRow({ p, onDone }: { p: Payment; onDone: () => void }) {
 export default function StudentPage() {
   const { id } = useParams()
   const { data, error, loading, reload } = useLoad(() => api.student(id!), [id])
-  if (loading && !data) return <p className="muted">লোড হচ্ছে…</p>
+  const [receipt, setReceipt] = useState<Payment | null>(null)
+  if (loading && !data) return <Spinner />
   if (!data) return <><ErrorBox error={error} onRetry={reload} /><Link to="/students">← তালিকায় ফিরুন</Link></>
   const s = data.student
+  const pct = s.totalPayable === 0 ? 100 : Math.min(100, Math.round((s.totalPaid / s.totalPayable) * 100))
   return (
     <>
-      <p><Link to="/students">← Student তালিকা</Link></p>
+      <p className="crumb"><Link to="/students">← Student তালিকা</Link></p>
       <ErrorBox error={error} onRetry={reload} />
-      <section className="card">
-        <h2>{s.name} <span className="muted">· {s.mobile}</span></h2>
-        <p className="muted">{s.programName} · ভর্তি হয়েছে {s.branchName} branch-এ · {dhakaDateTime(s.enrolledAt)}</p>
-        <FeeTable d={data} />
-        <div className="totals">
-          <div><span>মোট payable</span><b>{taka(s.totalPayable)}</b></div>
-          <div><span>মোট জমা</span><b>{taka(s.totalPaid)}</b></div>
-          <div className={s.due === 0 ? 'paid' : 'due'}><span>Due</span><b>{taka(s.due)}</b></div>
+      <section className="card hero">
+        <div className="card-h">
+          <div><h2>{s.name}</h2><div className="muted">{s.mobile} · {s.programName}</div><div className="muted sm">ভর্তি: {s.branchName} branch · {dhakaDateTime(s.enrolledAt)}</div></div>
+          {s.due === 0 ? <span className="badge ok lg">পরিশোধিত</span> : <span className="badge bad lg">বাকি আছে</span>}
         </div>
+        <div className="stats">
+          <div><span>মোট payable</span><b>{taka(s.totalPayable)}</b></div>
+          <div><span>মোট জমা</span><b className="ok-t">{taka(s.totalPaid)}</b></div>
+          <div className="hl"><span>Due</span><b className={s.due === 0 ? 'ok-t' : 'bad-t'}>{taka(s.due)}</b></div>
+        </div>
+        <div className="progress" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label="পরিশোধের অগ্রগতি"><i style={{ width: pct + '%' }} /></div>
+        <div className="muted sm">{pct}% পরিশোধিত</div>
+        <h3>Course-wise হিসাব</h3>
+        <FeeTable d={data} />
       </section>
       <section className="card"><h2>টাকা নাও</h2><PayForm studentId={s.id} due={s.due} onDone={reload} /></section>
       <section className="card">
         <h2>Payment ও reversal</h2>
-        {data.payments.length === 0 ? <p className="muted">এখনো কোনো payment নেই।</p> : (
-          <div className="scroll"><table>
-            <thead><tr><th>Receipt</th><th className="num">অঙ্ক</th><th>সময় (বাংলাদেশ)</th><th>Branch</th><th>Reverse</th></tr></thead>
-            <tbody>{data.payments.map(p => <PaymentRow key={p.id} p={p} onDone={reload} />)}</tbody>
+        {data.payments.length === 0 ? <Empty title="এখনো কোনো payment নেই" /> : (
+          <div className="scroll"><table className="stack-sm">
+            <thead><tr><th>Receipt</th><th className="num">অঙ্ক</th><th>সময় (বাংলাদেশ)</th><th>Branch</th><th>অবস্থা / Reverse</th></tr></thead>
+            <tbody>{data.payments.map(p => <PaymentRow key={p.id} p={p} onDone={reload} onReceipt={() => setReceipt(p)} />)}</tbody>
           </table></div>
         )}
       </section>
+      {receipt && <ReceiptModal p={receipt} d={data} onClose={() => setReceipt(null)} />}
     </>
   )
 }
