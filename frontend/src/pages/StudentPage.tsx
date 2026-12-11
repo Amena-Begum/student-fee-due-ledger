@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { api } from '../api'
+import { api, ApiError } from '../api'
 import { dhakaDateTime, dhakaLocalToIso, isIntegerText, nowDhakaLocal, taka } from '../format'
 import { Empty, ErrorBox, errText, Spinner, useAction, useBranch, useLoad, useToast } from '../ui'
 import { FeeTable } from './Admission'
@@ -31,9 +31,15 @@ function PayForm({ studentId, due, onDone }: { studentId: string; due: number; o
       const receivedAt = at ? dhakaLocalToIso(at) : undefined
       try {
         const p = await api.pay(studentId, { branchId: branch.id, amount: Number(amount), receivedAt }, keyFor(`${amount}|${receivedAt ?? ''}|${branch.id}`))
+        keyRef.current = { sig: '', key: '' }   // finished: the next payment (even the same amount) is a NEW payment
         toast(`${taka(p.amount)} নেওয়া হয়েছে · Receipt ${p.receiptNo}`)
         setAmount(''); setAt(''); onDone()
-      } catch (err) { setError(errText(err)); onDone() }
+      } catch (err) {
+        // keep the key only when the outcome is unknown (network / 5xx) so a retry cannot double-charge;
+        // a definite refusal (4xx) means nothing was saved, so the next try gets a fresh key.
+        if (err instanceof ApiError && err.status >= 400 && err.status < 500) keyRef.current = { sig: '', key: '' }
+        setError(errText(err)); onDone()
+      }
     })
   }
   if (due === 0) return <div className="alert ok"><span className="alert-ico" aria-hidden>✓</span>সব টাকা পরিশোধ হয়েছে। আর টাকা নেওয়ার প্রয়োজন নেই।</div>

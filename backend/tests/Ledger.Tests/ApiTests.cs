@@ -163,6 +163,20 @@ public class ApiTests(ApiFixture f) : IClassFixture<ApiFixture>
     }
 
     [Fact]
+    public async Task Same_amount_twice_with_different_keys_is_two_payments_and_a_reused_key_with_other_data_is_refused()
+    {
+        var b = await Branch(); var (p, c) = await Program(1000);
+        var s = await Student(b, p, c);
+        var r1 = await Pay(s, b, 200, null, "key-1"); var r2 = await Pay(s, b, 200, null, "key-2");
+        Assert.NotEqual(r1.Item2.GetProperty("id").GetString(), r2.Item2.GetProperty("id").GetString());
+        Assert.NotEqual(r1.Item2.GetProperty("receiptNo").GetString(), r2.Item2.GetProperty("receiptNo").GetString());
+        var bad = await Pay(s, b, 300, null, "key-1");   // same key, different amount
+        Assert.Equal(HttpStatusCode.UnprocessableEntity, bad.Item1);
+        Assert.Equal("idempotency_key_reused", bad.Item2.GetProperty("code").GetString());
+        Assert.Equal(600, (await Send(HttpMethod.Get, $"/students/{s}")).Item2.GetProperty("student").GetProperty("due").GetInt64());
+    }
+
+    [Fact]
     public async Task Collection_report_uses_bangladesh_days_and_later_reversal_does_not_change_old_day()
     {
         var b = await Branch(); var (p, c) = await Program(10_000);

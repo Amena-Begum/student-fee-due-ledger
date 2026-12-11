@@ -193,7 +193,10 @@ public static class Endpoints
                 var existing = await c.QuerySingleOrDefaultAsync<PaymentView>(PaymentSelect + " WHERE p.student_id=@studentId AND p.idempotency_key=@idem", new { studentId, idem }, tx);
                 if (existing is not null)
                 {
-                    existing.Reversed = false;
+                    if (existing.Amount != amount || existing.BranchId != req.BranchId ||
+                        (!string.IsNullOrWhiteSpace(req.ReceivedAt) && Math.Abs((existing.ReceivedAt - receivedAt).TotalMilliseconds) > 1))
+                        throw new ApiException(422, "idempotency_key_reused", "This Idempotency-Key was already used for a different payment.");
+                    existing.Reversed = await c.ExecuteScalarAsync<bool>("SELECT EXISTS(SELECT 1 FROM reversals WHERE payment_id=@id)", new { id = existing.Id }, tx);
                     http.HttpContext.Response.Headers["Idempotent-Replay"] = "true";
                     return Results.Ok(existing);
                 }
