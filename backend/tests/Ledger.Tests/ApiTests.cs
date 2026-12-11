@@ -65,6 +65,20 @@ public class ApiTests(ApiFixture f) : IClassFixture<ApiFixture>
     }
 
     [Fact]
+    public async Task Responses_expose_student_fields_at_top_level_and_payment_returns_due()
+    {
+        var b = await Branch(); var (p, c) = await Program(1000);
+        var (_, s) = await Send(HttpMethod.Post, "/students", new { name = "T", mobile = "01700000009", branchId = b, programId = p, courseIds = c, discountPercent = 0 });
+        Assert.Equal(1000, s.GetProperty("totalPayable").GetInt64());
+        Assert.Equal(s.GetProperty("id").GetString(), s.GetProperty("student").GetProperty("id").GetString());
+        var (_, pay) = await Pay(s.GetProperty("id").GetString()!, b, 300);
+        Assert.Equal(700, pay.GetProperty("due").GetInt64());
+        Assert.Equal(s.GetProperty("id").GetString(), pay.GetProperty("studentId").GetString());
+        var (_, d) = await Send(HttpMethod.Get, $"/students/{s.GetProperty("id").GetString()}");
+        Assert.Equal(300, d.GetProperty("totalPaid").GetInt64());
+    }
+
+    [Fact]
     public async Task Bad_input_is_rejected_with_400()
     {
         var b = await Branch(); var (p, c) = await Program(1000);

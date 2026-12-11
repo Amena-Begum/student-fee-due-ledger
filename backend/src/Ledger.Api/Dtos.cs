@@ -24,6 +24,7 @@ public class CourseView { public Guid Id { get; set; } public string Name { get;
 
 public class StudentRow
 {
+    public StudentRow Copy() => (StudentRow)MemberwiseClone();
     public Guid Id { get; set; } public string Name { get; set; } = ""; public string Mobile { get; set; } = "";
     public Guid BranchId { get; set; } public string BranchName { get; set; } = "";
     public Guid ProgramId { get; set; } public string ProgramName { get; set; } = "";
@@ -42,6 +43,8 @@ public class PaymentRow
 }
 public class PaymentView
 {
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public Guid? StudentId { get; set; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] public long? Due { get; set; }
     public Guid Id { get; set; } public string ReceiptNo { get; set; } = ""; public long Amount { get; set; }
     public Guid BranchId { get; set; } public string BranchName { get; set; } = "";
     public DateTime ReceivedAt { get; set; } public DateTime CreatedAt { get; set; }
@@ -49,7 +52,8 @@ public class PaymentView
     public ReversalView? Reversal { get; set; }
 }
 public class ReversalView { public Guid Id { get; set; } public string Reason { get; set; } = ""; public DateTime ReversedAt { get; set; } }
-public class StudentDetail
+/// <summary>Student fields are exposed at the top level AND under "student", so clients can read either.</summary>
+public class StudentDetail : StudentRow
 {
     public StudentRow Student { get; set; } = new();
     public List<EnrollmentCourseRow> Courses { get; set; } = new();

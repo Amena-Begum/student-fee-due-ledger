@@ -200,6 +200,8 @@ public static class Endpoints
                     if (existing.Amount != amount || existing.BranchId != req.BranchId ||
                         (!string.IsNullOrWhiteSpace(req.ReceivedAt) && Math.Abs((existing.ReceivedAt - receivedAt).TotalMilliseconds) > 1))
                         throw new ApiException(422, "idempotency_key_reused", "This Idempotency-Key was already used for a different payment.");
+                    existing.StudentId = studentId;
+                    existing.Due = payable - await c.ExecuteScalarAsync<long>("SELECT COALESCE(SUM(p.amount),0) FROM payments p WHERE p.student_id=@studentId AND NOT EXISTS (SELECT 1 FROM reversals r WHERE r.payment_id=p.id)", new { studentId }, tx);
                     existing.Reversed = await c.ExecuteScalarAsync<bool>("SELECT EXISTS(SELECT 1 FROM reversals WHERE payment_id=@id)", new { id = existing.Id }, tx);
                     http.HttpContext.Response.Headers["Idempotent-Replay"] = "true";
                     return Results.Ok(existing);
@@ -226,7 +228,7 @@ public static class Endpoints
             return Results.Created($"/students/{studentId}", new PaymentView
             {
                 Id = pid, ReceiptNo = receipt, Amount = amount, BranchId = branch.Id, BranchName = branch.Name,
-                ReceivedAt = receivedAt, CreatedAt = now, Reversed = false
+                ReceivedAt = receivedAt, CreatedAt = now, Reversed = false, StudentId = studentId, Due = due - amount
             });
         });
 
@@ -337,7 +339,9 @@ public static class Endpoints
             ReceivedAt = r.ReceivedAt, CreatedAt = r.CreatedAt, Reversed = r.ReversalId is not null,
             Reversal = r.ReversalId is null ? null : new ReversalView { Id = r.ReversalId.Value, Reason = r.ReversalReason!, ReversedAt = r.ReversedAt!.Value }
         }).ToList();
-        return new StudentDetail { Student = st, Courses = courses, Payments = pays };
+        var d = new StudentDetail { Student = st.Copy(), Courses = courses, Payments = pays };
+        foreach (var p in typeof(StudentRow).GetProperties().Where(p => p.CanWrite)) p.SetValue(d, p.GetValue(st));
+        return d;
     }
 }
 
